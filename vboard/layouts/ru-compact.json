@@ -1,0 +1,102 @@
+{
+  "id": "ru-compact",
+  "label": "Russian (compact)",
+  "order": 41,
+  "key_widths": {
+    "Shift_L": 2,
+    "Backspace": 2,
+    "Enter": 6,
+    "Layout": 3,
+    "Space": 10,
+    "Page:123": 3,
+    "Page:#+=": 3,
+    "Page:main": 3,
+    "\\": 2,
+    "`": 2
+  },
+  "long_press": {
+    "T": "`",
+    "M": "]"
+  },
+  "rows": [
+    ["Esc", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "Delete"],
+    ["Tab", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Shift+/"],
+    ["Ctrl_L", "Shift_L", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "Backspace", "/"],
+    ["Alt_L", "Page:123", "Layout", "Space", "Enter", "Shift+7"]
+  ],
+  "pages": {
+    "123": [
+      ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "Home"],
+      ["Tab", "Shift+\\", "Shift+6", "Shift+4", "Shift+9", "Shift+0", "Shift+3", "Shift+5", "Shift+2", "Shift+8", "\\", "=", "End"],
+      ["Ctrl_L", "Page:#+=", "Spacer:4", "/", "Shift+/", "Shift+7", "Shift+1", "Spacer:5", "Backspace", "PageUp"],
+      ["Alt_L", "Page:main", "Layout", "Space", "Enter", "PageDown"]
+    ],
+    "#+=": [
+      ["Esc", "Spacer:6", "Shift+-", "Shift+=", "=", "\\", "Shift+\\", "Spacer:6", "Home"],
+      ["Tab", "Spacer:22", "End"],
+      ["Ctrl_L", "Page:123", "Spacer:4", "/", "Shift+/", "Shift+7", "Shift+1", "Spacer:5", "Backspace", "PageUp"],
+      ["Alt_L", "Page:main", "Layout", "Space", "Enter", "PageDown"]
+    ]
+  },
+  "labels": {
+    "Page:main": "АБВ",
+    "Backspace": "⌫",
+    "`": "ё",
+    "Q": "й",
+    "W": "ц",
+    "E": "у",
+    "R": "к",
+    "T": "е",
+    "Y": "н",
+    "U": "г",
+    "I": "ш",
+    "O": "щ",
+    "P": "з",
+    "[": "х",
+    "]": "ъ",
+    "A": "ф",
+    "S": "ы",
+    "D": "в",
+    "F": "а",
+    "G": "п",
+    "H": "р",
+    "J": "о",
+    "K": "л",
+    "L": "д",
+    ";": "ж",
+    "'": "э",
+    "Z": "я",
+    "X": "ч",
+    "C": "с",
+    "V": "м",
+    "B": "и",
+    "N": "т",
+    "M": "ь",
+    ",": "б",
+    ".": "ю",
+    "/": "."
+  },
+  "shifted": {
+    "`": "Ё",
+    "1": "!",
+    "2": "\"",
+    "3": "№",
+    "4": ";",
+    "5": "%",
+    "6": ":",
+    "7": "?",
+    "8": "*",
+    "9": "(",
+    "0": ")",
+    "-": "_",
+    "=": "+",
+    "\\": "/",
+    "[": "Х",
+    "]": "Ъ",
+    ";": "Ж",
+    "'": "Э",
+    ",": "Б",
+    ".": "Ю",
+    "/": ","
+  }
+}

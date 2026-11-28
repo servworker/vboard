@@ -9,18 +9,11 @@ from vboard.constants import LAYOUT_SWITCH_KEY, MODIFIER_KEYS
 from vboard.input_backends import KEY_NAMES
 from vboard.layouts import (
     get_page_target,
+    SYSTEM_LAYOUT_DIR,
     get_shift_base_key,
     load_keyboard_layout,
 )
 from vboard.window import VirtualKeyboard
-
-
-COMPACT_LAYOUT_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "..",
-    "..",
-    "layouts",
-)
 
 
 def make_layout_json(**overrides):
@@ -157,7 +150,7 @@ class LayoutPageSchemaTest(unittest.TestCase):
 
 class CompactLayoutFilesTest(unittest.TestCase):
     def load_compact(self, layout_id):
-        return load_keyboard_layout(os.path.join(COMPACT_LAYOUT_DIR, f"{layout_id}.json"))
+        return load_keyboard_layout(os.path.join(SYSTEM_LAYOUT_DIR, f"{layout_id}-compact.json"))
 
     def row_width(self, layout, row):
         widths = layout["key_widths"]
