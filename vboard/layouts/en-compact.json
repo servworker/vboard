@@ -1,0 +1,64 @@
+{
+  "id": "en-compact",
+  "label": "English (US, compact)",
+  "order": 11,
+  "key_widths": {
+    "Shift_L": 3,
+    "Backspace": 3,
+    "Enter": 5,
+    "Layout": 3,
+    "Space": 9,
+    "Page:123": 3,
+    "Page:#+=": 3,
+    "Page:main": 3,
+    "\\": 2,
+    "`": 2
+  },
+  "rows": [
+    ["Esc", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "Delete"],
+    ["Tab", "Spacer:1", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Spacer:1", ","],
+    ["Ctrl_L", "Shift_L", "Z", "X", "C", "V", "B", "N", "M", "Backspace", "."],
+    ["Alt_L", "Page:123", "Layout", "Space", "Enter", "Shift+/"]
+  ],
+  "pages": {
+    "123": [
+      ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Home"],
+      ["Tab", "-", "/", "Shift+;", ";", "Shift+9", "Shift+0", "Shift+4", "Shift+7", "Shift+2", "Shift+'", "End"],
+      ["Ctrl_L", "Page:#+=", "Spacer:2", ".", ",", "Shift+/", "Shift+1", "'", "Spacer:2", "Backspace", "PageUp"],
+      ["Alt_L", "Page:main", "Layout", "Space", "Enter", "PageDown"]
+    ],
+    "#+=": [
+      ["Esc", "[", "]", "Shift+[", "Shift+]", "Shift+3", "Shift+5", "Shift+6", "Shift+8", "Shift+=", "=", "Home"],
+      ["Tab", "Spacer:3", "Shift+-", "\\", "Shift+\\", "Shift+`", "Shift+,", "Shift+.", "`", "Spacer:3", "End"],
+      ["Ctrl_L", "Page:123", "Spacer:2", ".", ",", "Shift+/", "Shift+1", "'", "Spacer:2", "Backspace", "PageUp"],
+      ["Alt_L", "Page:main", "Layout", "Space", "Enter", "PageDown"]
+    ]
+  },
+  "labels": {
+    "Page:main": "ABC",
+    "Backspace": "⌫"
+  },
+  "shifted": {
+    "`": "~",
+    "1": "!",
+    "2": "@",
+    "3": "#",
+    "4": "$",
+    "5": "%",
+    "6": "^",
+    "7": "&",
+    "8": "*",
+    "9": "(",
+    "0": ")",
+    "-": "_",
+    "=": "+",
+    "[": "{",
+    "]": "}",
+    "\\": "|",
+    ";": ":",
+    "'": "\"",
+    ",": "<",
+    ".": ">",
+    "/": "?"
+  }
+}

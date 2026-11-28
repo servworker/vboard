@@ -1,6 +1,6 @@
 APP_DISPLAY_NAME = "Vboard"
 APP_ID = "io.github.archisman-panigrahi.vboard"
-VERSION = "2.7.0"
+VERSION = "2.10.0"
 
 MODIFIER_KEYS = (
     "Shift_L",
@@ -11,6 +11,24 @@ MODIFIER_KEYS = (
     "Alt_R",
     "Super_L",
     "Super_R",
+)
+
+FUNCTION_KEYS = tuple(f"F{number}" for number in range(1, 13))
+
+LAYOUT_SWITCH_KEY = "Layout"
+PAGE_KEY_PREFIX = "Page:"
+MAIN_PAGE = "main"
+SHIFT_KEY_PREFIX = "Shift+"
+SPACER_KEY_PREFIX = "Spacer:"
+NAVIGATION_ROW_KEYS = (
+    ("Delete", "Insert"),
+    ("PageUp", "Home"),
+    ("PageDown", "End"),
+)
+NAVIGATION_KEYS = tuple(
+    key_event
+    for row_keys in NAVIGATION_ROW_KEYS
+    for key_event in row_keys
 )
 
 DEFAULT_KEYBOARD_LAYOUT = "en"
@@ -26,6 +44,7 @@ COMMAND_MODIFIER_KEYS = (
 
 ONBOARD_BACKGROUND_PRESET = "__onboard__"
 ENHANCED_BACKGROUND_PRESET = "__enhanced__"
+PLASMA_BACKGROUND_PRESET = "__plasma__"
 
 COLOR_PRESETS = [
     ("Black", "0,0,0"),
@@ -56,6 +75,7 @@ COLOR_PRESETS = [
 
 COLOR_CHOICES = [
     ("Onboard Droid Theme", ONBOARD_BACKGROUND_PRESET),
+    ("Plasma Breeze Dark", PLASMA_BACKGROUND_PRESET),
     *[
         (f"Enhanced {label}", (ENHANCED_BACKGROUND_PRESET, color))
         for label, color in COLOR_PRESETS
@@ -75,14 +95,15 @@ LIGHT_BACKGROUND_COLORS = {
 KEY_WIDTHS = {
     "Space": 12,
     "CapsLock": 3,
-    "Shift_R": 2,
-    "Shift_L": 2,
+    "Shift_R": 3,
+    "Shift_L": 3,
     "Backspace": 5,
     "`": 1,
     "\\": 4,
     "Enter": 5,
     "<": 2,
+    LAYOUT_SWITCH_KEY: 3,
 }
 
-SUPPORTED_WORD_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'-")
+SUPPORTED_WORD_CONNECTORS = {"'", "\u2019", "\u02bc", "-"}
 SUGGESTION_LIMIT = 5

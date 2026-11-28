@@ -2,11 +2,25 @@ import gi
 
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
+gi.require_version("PangoCairo", "1.0")
 
 from gi.repository import Gdk
 from gi.repository import Gio
 from gi.repository import GLib
 from gi.repository import Gtk
+from gi.repository import PangoCairo
+
+GTK_LAYER_SHELL_AVAILABLE = False
+GtkLayerShell = None
+
+try:
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell
+
+    GTK_LAYER_SHELL_AVAILABLE = True
+except (ImportError, ValueError):
+    GTK_LAYER_SHELL_AVAILABLE = False
+    GtkLayerShell = None
 
 APPINDICATOR_AVAILABLE = False
 AppIndicator3 = None
