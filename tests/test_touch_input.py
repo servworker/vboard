@@ -77,6 +77,7 @@ class TouchInputTest(unittest.TestCase):
             "visual_resets",
             keyboard.visual_resets + 1,
         )
+        keyboard.get_long_press_key = lambda key: None
         keyboard.start_touch_repeat = lambda sequence: VirtualKeyboard.start_touch_repeat(
             keyboard,
             sequence,

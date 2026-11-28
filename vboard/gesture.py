@@ -409,6 +409,13 @@ class GestureTypingController:
         self.schedule_gesture_feedback_clear()
         return True
 
+    def cancel_key_press_unless_swipe(self, widget):
+        if self.active_gesture is None or self.active_gesture["widget"] is not widget:
+            return True
+        if self.should_commit_gesture_from_state(self.active_gesture):
+            return False
+        return self.cancel_key_gesture(widget)
+
     def refresh_layout_cache(self):
         gesture_key_centers = {}
         gesture_key_rects = {}

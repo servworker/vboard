@@ -12,10 +12,12 @@ from .constants import (
     KEY_WIDTHS,
     LAYOUT_SWITCH_KEY,
     LIGHT_BACKGROUND_COLORS,
+    MAIN_PAGE,
     MODIFIER_KEYS,
     NAVIGATION_KEYS,
     NAVIGATION_ROW_KEYS,
     ONBOARD_BACKGROUND_PRESET,
+    PLASMA_BACKGROUND_PRESET,
     SPACER_KEY_PREFIX,
     SUGGESTION_LIMIT,
     SUPPORTED_WORD_CONNECTORS,
@@ -31,13 +33,16 @@ from .gtk import (
     Gio,
     GLib,
     Gtk,
+    PangoCairo,
 )
-from .input_backends import NullInputBackend, UInputBackend
+from .input_backends import create_input_backend
 from .kwin_autoshow import KWinTextInputMonitor
 from .layouts import (
     get_default_layout_key,
     get_layout_choices,
     get_layout_switch_label,
+    get_page_target,
+    get_shift_base_key,
     load_keyboard_layouts,
 )
 from .plasma_layouts import PlasmaLayoutController, get_next_quick_layout
@@ -602,6 +607,7 @@ class VirtualKeyboard(Gtk.Window):
         self.dock_mode = False
         self.auto_show_on_text_fields = False
         self.keyboard_layout = self.primary_keyboard_layout
+        self.active_page = MAIN_PAGE
         self.plasma_layout_controller = None
         self.secondary_keyboard_layout = self.get_default_secondary_keyboard_layout()
         self.read_settings()
@@ -652,6 +658,7 @@ class VirtualKeyboard(Gtk.Window):
         self.caps_lock_active = False
         self._syncing_tray_items = False
         self.layout_character_lookup = {}
+        self.pending_long_press = None
         self.suggestion_font_size = self.BASE_SUGGESTION_FONT_SIZE
         self.gesture_controller = None
         self.set_name("vboard-main")
@@ -659,12 +666,7 @@ class VirtualKeyboard(Gtk.Window):
 
         self.create_settings()
         self.create_tray_icon()
-        try:
-            self.backend = UInputBackend()
-        except Exception as exc:
-            self.backend = NullInputBackend(
-                f"Could not initialize uinput backend ({exc}); key output is disabled"
-            )
+        self.backend = create_input_backend()
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.add(content)
@@ -1049,7 +1051,9 @@ class VirtualKeyboard(Gtk.Window):
         return self.keyboard_layouts[self.keyboard_layout]
 
     def get_active_key_rows(self):
-        rows = [list(row) for row in self.get_layout_config()["rows"]]
+        layout = self.get_layout_config()
+        source_rows = layout.get("pages", {}).get(self.active_page, layout["rows"])
+        rows =[list(row) for row in source_rows]
         if rows and all(LAYOUT_SWITCH_KEY not in row for row in rows):
             rows[-1].insert(0, LAYOUT_SWITCH_KEY)
 
@@ -1144,22 +1148,34 @@ class VirtualKeyboard(Gtk.Window):
         key_labels = self.get_active_key_labels()
         shifted_map = self.get_active_shifted_map()
 
-        for row in self.get_active_key_rows():
-            for key_event in row:
-                if key_event in MODIFIER_KEYS:
-                    continue
+        layout = self.get_layout_config()
+        # Alternates first and main page last, so keys on rows win when the
+        # same character is reachable more than one way.
+        for key_event in [
+            *layout.get("long_press", {}).values(),
+            *(
+                key
+                for rows in layout.get("pages", {}).values()
+                for row in rows
+                for key in row
+            ),
+            *(key for row in layout["rows"] for key in row),
+        ]:
+            key_event = get_shift_base_key(key_event) or key_event
+            if key_event in MODIFIER_KEYS:
+                continue
 
-                key_label = key_labels.get(key_event, key_event)
-                if len(key_label) == 1:
-                    if key_label.isalpha():
-                        lookup[key_label.lower()] = (key_event, False)
-                        lookup[key_label.upper()] = (key_event, True)
-                    else:
-                        lookup[key_label] = (key_event, False)
+            key_label = key_labels.get(key_event, key_event)
+            if len(key_label) == 1:
+                if key_label.isalpha():
+                    lookup[key_label.lower()] = (key_event, False)
+                    lookup[key_label.upper()] = (key_event, True)
+                else:
+                    lookup[key_label] = (key_event, False)
 
-                shifted_label = shifted_map.get(key_event)
-                if shifted_label is not None:
-                    lookup[shifted_label] = (key_event, True)
+            shifted_label = shifted_map.get(key_event)
+            if shifted_label is not None:
+                lookup[shifted_label] = (key_event, True)
 
         self.layout_character_lookup = lookup
 
@@ -1171,6 +1187,10 @@ class VirtualKeyboard(Gtk.Window):
         self.modifier_buttons = {}
         for row_index, keys in enumerate(self.get_active_key_rows()):
             self.create_row(self.grid, row_index, keys)
+
+        for modifier, active in self.modifiers.items():
+            if active and modifier in self.modifier_buttons:
+                self.update_modifier(modifier, True)
 
         self.grid.show_all()
         self.update_suggestion_bar_scale()
@@ -1230,6 +1250,7 @@ class VirtualKeyboard(Gtk.Window):
             return
 
         self.keyboard_layout = normalized_layout
+        self.active_page = MAIN_PAGE
         self.suggestion_engine.set_layout(normalized_layout)
         self.refresh_layout_character_lookup()
         self.rebuild_keyboard_grid()
@@ -1245,6 +1266,16 @@ class VirtualKeyboard(Gtk.Window):
         self.sync_tray_items()
 
         self.save_settings()
+
+    def switch_page(self, page):
+        if page == self.active_page:
+            return
+
+        self.active_page = page
+        self.rebuild_keyboard_grid()
+        if self.gesture_controller is not None:
+            self.gesture_controller.refresh_layout_cache()
+            self.gesture_controller.queue_overlay_draw()
 
     def set_secondary_keyboard_layout(self, layout_key):
         normalized_layout = self.normalize_secondary_keyboard_layout(layout_key)
@@ -1439,6 +1470,8 @@ class VirtualKeyboard(Gtk.Window):
 
         if self.style_variant == "onboard":
             active_label = "Onboard Droid Theme"
+        elif self.style_variant == "plasma":
+            active_label = "Plasma Breeze Dark"
         else:
             active_label = None
 
@@ -1879,6 +1912,8 @@ class VirtualKeyboard(Gtk.Window):
         if selected_color is not None:
             if selected_color == ONBOARD_BACKGROUND_PRESET:
                 self.style_variant = "onboard"
+            elif selected_color == PLASMA_BACKGROUND_PRESET:
+                self.style_variant = "plasma"
             elif (
                 isinstance(selected_color, tuple)
                 and len(selected_color) == 2
@@ -2224,6 +2259,133 @@ class VirtualKeyboard(Gtk.Window):
                     {rgba((59, 73, 96), 1.0)},
                     {rgba((38, 49, 68), 1.0)}
                 );
+            }}
+            """
+        elif self.style_variant == "plasma":
+            # Colours mirror Plasma Keyboard's BreezeConstants with the Breeze
+            # Dark scheme; the panel is opaque there, so opacity is ignored.
+            window_rgb = "36, 39, 44"
+            key_rgb = "47, 51, 57"
+            pressed_rgb = "28, 30, 34"
+            text_rgb = "241, 241, 242"
+            accent_rgb = "86, 159, 204"
+            css = f"""
+            #vboard-main {{
+                background-color: rgb({window_rgb});
+                color: rgb({text_rgb});
+            }}
+
+            #vboard-main headerbar {{
+                background-color: rgb({window_rgb});
+                border: 0px;
+                box-shadow: none;
+                padding: 3px 4px;
+            }}
+
+            #vboard-main headerbar .titlebutton {{
+                min-width: 36px;
+                min-height: 34px;
+            }}
+
+            #vboard-main headerbar .title {{
+                min-width: 0px;
+                padding: 0px;
+            }}
+
+            #vboard-main button,
+            #vboard-main #combobox button.combo {{
+                border: 0px;
+                border-radius: 5px;
+                color: rgb({text_rgb});
+                background-color: rgb({key_rgb});
+                background-image: none;
+                box-shadow: none;
+                text-shadow: none;
+                {gnome_specific}
+            }}
+
+            #vboard-main button label {{
+                color: rgb({text_rgb});
+                font-weight: normal;
+            }}
+
+            #vboard-main headerbar button {{
+                min-width: 36px;
+                min-height: 34px;
+                padding: 0px;
+                margin: 0px 2px;
+            }}
+
+            #vboard-main #combobox button.combo {{
+                padding: 5px;
+            }}
+
+            #vboard-main #grid button label {{
+                font-size: 19px;
+            }}
+
+            #vboard-main #grid button {{
+                min-width: 10px;
+                min-height: 52px;
+                padding: 1px;
+                margin: 2px;
+            }}
+
+            #vboard-main button:hover {{
+                background-color: rgb({key_rgb});
+            }}
+
+            #vboard-main button:active,
+            #vboard-main button:active:hover,
+            #vboard-main #grid button.pressed,
+            #vboard-main #grid button.pressed:hover {{
+                background-color: rgb({pressed_rgb});
+            }}
+
+            #vboard-main #grid button.active-modifier,
+            #vboard-main #grid button.active-command-modifier {{
+                background-color: rgba({accent_rgb}, 0.3);
+            }}
+
+            #vboard-main #grid button.active-modifier label,
+            #vboard-main #grid button.active-command-modifier label {{
+                color: rgb({accent_rgb});
+            }}
+
+            #vboard-main #esc-button {{
+                min-width: 52px;
+                min-height: 34px;
+            }}
+
+            #vboard-main #function-button {{
+                min-width: 36px;
+                min-height: 34px;
+                font-size: 13px;
+            }}
+
+            #vboard-main #header-close-button {{
+                min-width: 36px;
+                min-height: 34px;
+                font-size: 18px;
+            }}
+
+            #vboard-main tooltip {{
+                color: white;
+                padding: 5px;
+            }}
+
+            #vboard-main #suggestion-bar {{
+                background-color: transparent;
+            }}
+
+            #vboard-main #suggestion-button {{
+                min-height: 0px;
+                padding: 2px 8px;
+            }}
+
+            #vboard-main #suggestion-button label,
+            #vboard-main #suggestion-button:disabled label {{
+                font-size: {self.suggestion_font_size}px;
             }}
             """
         elif self.style_variant == "enhanced":
@@ -2579,7 +2741,10 @@ class VirtualKeyboard(Gtk.Window):
         col = 0
 
         for key_event in keys:
-            width = self.get_key_width(key_event)
+            width = self.get_layout_config().get("key_widths", {}).get(
+                key_event,
+                self.get_key_width(key_event),
+            )
             if self.is_spacer_key(key_event):
                 spacer = Gtk.Box()
                 spacer.set_sensitive(False)
@@ -2591,6 +2756,8 @@ class VirtualKeyboard(Gtk.Window):
             button.set_can_focus(False)
             button.set_focus_on_click(False)
             self.connect_key_input_events(button, key_event)
+            if self.get_long_press_key(key_event) is not None:
+                button.connect_after("draw", self.on_long_press_hint_draw, key_event)
             if key_event == LAYOUT_SWITCH_KEY:
                 button.set_tooltip_text(self.get_layout_switch_tooltip())
             self.key_buttons[key_event] = button
@@ -2625,6 +2792,14 @@ class VirtualKeyboard(Gtk.Window):
                 self.secondary_keyboard_layout,
             )
 
+        page = get_page_target(key_event)
+        if page is not None:
+            return self.get_active_key_labels().get(key_event, page)
+
+        shift_base_key = get_shift_base_key(key_event)
+        if shift_base_key is not None:
+            return self.get_shifted_label(shift_base_key)
+
         navigation_labels = {
             "Delete": "Del",
             "PageUp": "PgUp",
@@ -2653,9 +2828,17 @@ class VirtualKeyboard(Gtk.Window):
 
         return key_label
 
+    def get_shifted_label(self, key_event):
+        shifted_label = self.get_active_shifted_map().get(key_event)
+        if shifted_label is not None:
+            return shifted_label
+        key_label = self.get_active_key_labels().get(key_event, key_event)
+        return key_label.upper() if len(key_label) == 1 else key_label
+
     def update_key_labels(self):
         for key_label, button in self.key_buttons.items():
             button.set_label(self.get_button_label(key_label))
+            button.queue_draw()
             if key_label == LAYOUT_SWITCH_KEY:
                 button.set_tooltip_text(self.get_layout_switch_tooltip())
 
@@ -2717,7 +2900,7 @@ class VirtualKeyboard(Gtk.Window):
         self.clear_suggestion_override(update=False)
 
         if event.button == 3:
-            if key_event not in self.modifiers:
+            if key_event not in self.modifiers and get_page_target(key_event) is None:
                 self.emit_shifted_key(key_event)
             return True
 
@@ -2734,6 +2917,11 @@ class VirtualKeyboard(Gtk.Window):
             self.reset_modifiers()
             return False
 
+        page = get_page_target(key_event)
+        if page is not None:
+            self.switch_page(page)
+            return False
+
         if key_event in self.modifiers:
             self.update_modifier(key_event, not self.modifiers[key_event])
 
@@ -2744,11 +2932,24 @@ class VirtualKeyboard(Gtk.Window):
             self.update_key_labels()
             return False
 
-        if self.gesture_controller is not None and self.gesture_controller.handle_key_press(
-            widget,
-            event,
-            key_event,
-        ):
+        gesture_pending = (
+            self.gesture_controller is not None
+            and self.gesture_controller.handle_key_press(widget, event, key_event)
+        )
+        alternate = self.get_long_press_key(key_event)
+        if alternate is not None:
+            self.pending_long_press = {
+                "widget": widget,
+                "alternate": alternate,
+                "fired": False,
+            }
+            self.delay_source = GLib.timeout_add(
+                self.KEY_REPEAT_DELAY_MS,
+                self.fire_long_press,
+            )
+            return False
+
+        if gesture_pending:
             return False
 
         self.emit_key(key_event)
@@ -2771,15 +2972,64 @@ class VirtualKeyboard(Gtk.Window):
         if event.button != 1:
             return False
 
-        if self.gesture_controller is not None and self.gesture_controller.handle_key_release(
-            widget,
-            event,
-            key_event,
+        long_press = self.pending_long_press
+        gesture_handled = (
+            self.gesture_controller is not None
+            and self.gesture_controller.handle_key_release(widget, event, key_event)
+        )
+        self.stop_key_repeat()
+        if long_press is None:
+            return False
+
+        if long_press["fired"]:
+            self.update_key_labels()
+        elif not gesture_handled:
+            self.emit_key(key_event)
+        return False
+
+    def get_long_press_key(self, key_event):
+        return self.get_layout_config().get("long_press", {}).get(key_event)
+
+    def get_long_press_hint_markup(self, key_event):
+        alternate = self.get_long_press_key(key_event)
+        if alternate is None:
+            return None
+        text = GLib.markup_escape_text(self.get_button_label(alternate))
+        return f'<span size="small" alpha="60%">{text}</span>'
+
+    def on_long_press_hint_draw(self, button, cr, key_event):
+        markup = self.get_long_press_hint_markup(key_event)
+        if markup is None:
+            return False
+        layout = button.create_pango_layout()
+        layout.set_markup(markup, -1)
+        color = button.get_style_context().get_color(button.get_state_flags())
+        cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        text_width, _text_height = layout.get_pixel_size()
+        cr.move_to(button.get_allocated_width() - text_width - 6, 3)
+        PangoCairo.show_layout(cr, layout)
+        return False
+
+    def fire_long_press(self):
+        del self.delay_source
+        long_press = self.pending_long_press
+        if long_press is not None and self.emit_long_press_alternate(
+            long_press["widget"],
+            long_press["alternate"],
+        ):
+            long_press["fired"] = True
+        return False
+
+    def emit_long_press_alternate(self, widget, alternate):
+        if self.gesture_controller is not None and not (
+            self.gesture_controller.cancel_key_press_unless_swipe(widget)
         ):
             return False
 
-        self.stop_key_repeat()
-        return False
+        self.emit_key(alternate)
+        # After emit_key, which refreshes every label.
+        widget.set_label(self.get_button_label(alternate))
+        return True
 
     @staticmethod
     def is_pointer_emulated_event(event):
@@ -2852,6 +3102,8 @@ class VirtualKeyboard(Gtk.Window):
             "delay_source": None,
             "repeat_source": None,
             "gesture_pending": False,
+            "long_press_key": self.get_long_press_key(key_event),
+            "long_press_fired": False,
             "kind": "key",
             "modifier_was_active": False,
             "modifier_used_as_hold": False,
@@ -2868,6 +3120,12 @@ class VirtualKeyboard(Gtk.Window):
             state["kind"] = "special"
             self.switch_to_next_keyboard_layout()
             self.reset_modifiers()
+            return
+
+        page = get_page_target(key_event)
+        if page is not None:
+            state["kind"] = "special"
+            self.switch_page(page)
             return
 
         if key_event in self.modifiers:
@@ -2892,14 +3150,28 @@ class VirtualKeyboard(Gtk.Window):
             and self.gesture_controller.handle_key_press(widget, event, key_event)
         ):
             state["gesture_pending"] = True
-        else:
+        elif state["long_press_key"] is None:
             self.emit_key(key_event)
 
         state["delay_source"] = GLib.timeout_add(
             self.KEY_REPEAT_DELAY_MS,
-            self.start_touch_repeat,
+            (
+                self.start_touch_repeat
+                if state["long_press_key"] is None
+                else self.fire_touch_long_press
+            ),
             sequence_id,
         )
+
+    def fire_touch_long_press(self, sequence_id):
+        state = self.active_touch_keys.get(sequence_id)
+        if state is None or state["kind"] != "key":
+            return False
+        state["delay_source"] = None
+        if self.emit_long_press_alternate(state["widget"], state["long_press_key"]):
+            state["gesture_pending"] = False
+            state["long_press_fired"] = True
+        return False
 
     def mark_active_touch_modifiers_used(self):
         for state in self.active_touch_keys.values():
@@ -2985,6 +3257,10 @@ class VirtualKeyboard(Gtk.Window):
                     event or state["last_event"],
                     key_event,
                 )
+        elif state["long_press_fired"]:
+            self.update_key_labels()
+        elif state["long_press_key"] is not None and not cancelled:
+            self.emit_key(key_event)
 
         self.schedule_key_button_visual_reset()
         return True
@@ -3033,6 +3309,7 @@ class VirtualKeyboard(Gtk.Window):
         return False
 
     def stop_key_repeat(self):
+        self.pending_long_press = None
         if hasattr(self, "delay_source"):
             GLib.source_remove(self.delay_source)
             del self.delay_source
@@ -3059,6 +3336,10 @@ class VirtualKeyboard(Gtk.Window):
 
     def emit_key(self, key_event, modifiers=None):
         active_modifiers = self.modifiers if modifiers is None else modifiers
+        shift_base_key = get_shift_base_key(key_event)
+        if shift_base_key is not None:
+            key_event = shift_base_key
+            active_modifiers = {**active_modifiers, "Shift_L": True}
         if self.gesture_controller is not None:
             self.gesture_controller.note_non_gesture_key()
         self.track_current_word(key_event, active_modifiers)

@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 from vboard.app import VboardApplication
+from vboard.gtk import GLib
 
 
 class FakeWindow:
@@ -115,6 +116,25 @@ class StartupVisibilityTest(unittest.TestCase):
         VboardApplication.show_window(application, window)
 
         self.assertEqual(calls[:2], [("suppress", True), "show"])
+
+    def test_return_source_remove_and_quit_via_window_when_signal_received(self):
+        window = FakeWindow()
+        window.on_tray_quit = lambda widget: window.calls.append("tray-quit")
+        application = SimpleNamespace(window=window, quit=lambda: self.fail("quit"))
+
+        result = VboardApplication.on_termination_signal(application)
+
+        self.assertEqual(result, GLib.SOURCE_REMOVE)
+        self.assertEqual(window.calls, ["tray-quit"])
+
+    def test_return_source_remove_and_quit_application_when_signal_has_no_window(self):
+        calls = []
+        application = SimpleNamespace(window=None, quit=lambda: calls.append("quit"))
+
+        result = VboardApplication.on_termination_signal(application)
+
+        self.assertEqual(result, GLib.SOURCE_REMOVE)
+        self.assertEqual(calls, ["quit"])
 
     def test_dock_change_recreates_the_window(self):
         window = FakeWindow()

@@ -7,6 +7,7 @@ from vboard.window import VirtualKeyboard
 class NavigationColumnsTest(unittest.TestCase):
     def make_keyboard(self):
         keyboard = SimpleNamespace()
+        keyboard.active_page = "main"
         keyboard.get_layout_config = lambda: {
             "rows": [
                 ["A", "Backspace"],

@@ -40,7 +40,8 @@ and user-defined JSON layouts.
 - **Text-field auto-show on Plasma Wayland**: Follows KWin's text-input state while yielding to Plasma Keyboard whenever its secure panel is visible
 - **Secure Plasma integration**: An optional wrapper keeps KDE's native keyboard for lock screen and SDDM while making the language key switch directly without a popup
 - **No duplicate Plasma keyboard**: While Vboard is visible on Plasma Wayland, KWin's native input panel is temporarily disabled and its mode is restored when Vboard hides
-- **uinput input backend**: Injects keys through Linux `uinput`
+- **uinput input backend**: Injects keys through Linux `uinput`, via
+  `python-uinput`, or via `python-evdev` where `python-uinput` cannot be installed
 
 Implementation notes for gesture typing are documented in [GESTURE_TYPING.md](./GESTURE_TYPING.md).
 
@@ -89,6 +90,11 @@ This script will handle all setup steps including dependency installation, uinpu
 For Debian/Ubuntu, Fedora, Arch, and other distributions, install the dependencies manually and then build with Meson.
 
 ### 1. Install dependencies
+
+`python-uinput` is a C extension and has to be compiled. On a distribution
+that ships a read-only root without a toolchain — SteamOS, for example — it
+cannot be installed; there, install `python-evdev` instead (`python3-evdev`,
+`python-evdev` on Arch), which vboard uses to drive the same `/dev/uinput`.
 
 **For Debian/Ubuntu-based distributions:**
 ```bash

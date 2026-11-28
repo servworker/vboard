@@ -109,10 +109,11 @@ class KWinTextInputMonitor:
 class KWinVirtualKeyboardSuppressor:
     """Temporarily disable KWin's native input panel while Vboard is shown."""
 
-    def __init__(self, gio, glib, config_writer=None):
+    def __init__(self, gio, glib, config_writer=None, config_reader=None):
         self.gio = gio
         self.glib = glib
         self.config_writer = config_writer or self._write_saved_mode
+        self.config_reader = config_reader or self._read_saved_mode
         self.proxy = None
         self.screen_saver_proxy = None
         self.kde_screen_saver_proxy = None
@@ -257,8 +258,37 @@ class KWinVirtualKeyboardSuppressor:
         except OSError:
             return False
 
+    @staticmethod
+    def _read_saved_mode():
+        command = os.environ.get("VBOARD_KREADCONFIG", "/usr/bin/kreadconfig6")
+        try:
+            result = subprocess.run(
+                [
+                    command,
+                    "--file",
+                    "kwinrc",
+                    "--group",
+                    "Wayland",
+                    "--key",
+                    "VirtualKeyboardMode",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            return int(result.stdout.strip())
+        except (OSError, ValueError):
+            return None
+
     def _disable_native_panel(self):
         mode = self._get_mode()
+        if mode == KWIN_VIRTUAL_KEYBOARD_NEVER:
+            # A killed earlier run leaves the runtime value at Never while
+            # kwinrc still holds the user's real choice; restore that one.
+            saved_mode = self.config_reader()
+            if saved_mode is not None and saved_mode != KWIN_VIRTUAL_KEYBOARD_NEVER:
+                self._original_mode = saved_mode
+                return
         self._original_mode = mode
         if mode is None or mode == KWIN_VIRTUAL_KEYBOARD_NEVER:
             return

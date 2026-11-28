@@ -1,5 +1,7 @@
+import subprocess
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 from vboard.kwin_autoshow import KWinVirtualKeyboardSuppressor, should_show_vboard
 from vboard.window import VirtualKeyboard
@@ -131,13 +133,14 @@ class KWinAutoShowPolicyTest(unittest.TestCase):
 
 
 class KWinVirtualKeyboardSuppressorTest(unittest.TestCase):
-    def make_suppressor(self, active, mode=1):
+    def make_suppressor(self, active, mode=1, saved_mode=0):
         glib = FakeGLib()
         saved_modes = []
         suppressor = KWinVirtualKeyboardSuppressor(
             FakeGio,
             glib,
             config_writer=lambda saved_mode: saved_modes.append(saved_mode) or True,
+            config_reader=lambda: saved_mode,
         )
         suppressor.proxy = FakeProxy(active, mode)
         return suppressor, glib, saved_modes
@@ -218,6 +221,73 @@ class KWinVirtualKeyboardSuppressorTest(unittest.TestCase):
 
         self.assertEqual(suppressor.proxy.mode_calls, [0, 0])
         self.assertEqual(saved_modes, [1, 1])
+
+    def test_return_saved_mode_when_runtime_is_never_and_kwinrc_differs(self):
+        suppressor, glib, saved_modes = self.make_suppressor(
+            True, mode=0, saved_mode=2
+        )
+
+        suppressor.set_vboard_visible(True)
+        self.assertEqual(suppressor._original_mode, 2)
+        suppressor.set_vboard_visible(False)
+
+        self.assertEqual(suppressor.proxy.mode_calls, [2])
+        self.assertEqual(suppressor.proxy.mode, 2)
+
+    def test_return_never_when_runtime_and_kwinrc_are_never(self):
+        suppressor, glib, saved_modes = self.make_suppressor(
+            True, mode=0, saved_mode=0
+        )
+
+        suppressor._disable_native_panel()
+
+        self.assertEqual(suppressor._original_mode, 0)
+        self.assertEqual(suppressor.proxy.mode_calls, [])
+
+    def test_return_never_when_runtime_is_never_and_kwinrc_unreadable(self):
+        suppressor, glib, saved_modes = self.make_suppressor(
+            True, mode=0, saved_mode=None
+        )
+
+        suppressor._disable_native_panel()
+
+        self.assertEqual(suppressor._original_mode, 0)
+
+    def test_return_runtime_mode_when_runtime_is_not_never(self):
+        suppressor, glib, saved_modes = self.make_suppressor(
+            True, mode=1, saved_mode=2
+        )
+
+        suppressor._disable_native_panel()
+
+        self.assertEqual(suppressor._original_mode, 1)
+        self.assertEqual(saved_modes, [1])
+
+    def test_return_original_mode_when_stopped_while_visible(self):
+        suppressor, glib, saved_modes = self.make_suppressor(True, mode=1)
+        suppressor.set_vboard_visible(True)
+        proxy = suppressor.proxy
+
+        suppressor.stop()
+
+        self.assertEqual(proxy.mode_calls, [0, 1])
+        self.assertFalse(suppressor.suppression_active)
+
+    def test_return_saved_mode_when_reader_prints_integer(self):
+        with mock.patch.object(
+            subprocess, "run", return_value=SimpleNamespace(stdout="2\n")
+        ):
+            self.assertEqual(KWinVirtualKeyboardSuppressor._read_saved_mode(), 2)
+
+    def test_return_none_when_reader_output_is_not_integer(self):
+        with mock.patch.object(
+            subprocess, "run", return_value=SimpleNamespace(stdout="")
+        ):
+            self.assertIsNone(KWinVirtualKeyboardSuppressor._read_saved_mode())
+
+    def test_return_none_when_reader_binary_is_missing(self):
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError):
+            self.assertIsNone(KWinVirtualKeyboardSuppressor._read_saved_mode())
 
 
 if __name__ == "__main__":

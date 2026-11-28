@@ -1,3 +1,4 @@
+import signal
 import sys
 
 from .constants import APP_DISPLAY_NAME, APP_ID
@@ -35,6 +36,10 @@ class VboardApplication(Gtk.Application):
         Gtk.Application.do_startup(self)
         GLib.set_prgname(APP_ID)
         GLib.set_application_name(APP_DISPLAY_NAME)
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            GLib.unix_signal_add(
+                GLib.PRIORITY_DEFAULT, signum, self.on_termination_signal
+            )
         if is_kde_environment() and is_wayland_session():
             suppressor = KWinVirtualKeyboardSuppressor(Gio, GLib)
             if suppressor.start():
@@ -107,6 +112,14 @@ class VboardApplication(Gtk.Application):
             return
         VboardApplication.update_system_keyboard_suppression(self, False)
         self.quit()
+
+    def on_termination_signal(self):
+        # Same path as tray Quit, so the window is destroyed instead of hidden.
+        if self.window is None:
+            self.quit()
+        else:
+            self.window.on_tray_quit(None)
+        return GLib.SOURCE_REMOVE
 
     def on_window_visibility_changed(self, window, parameter=None):
         visible = bool(window.get_visible()) or self._recreating_window
